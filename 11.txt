@@ -1,0 +1,852 @@
+AWS Lambda
+Lambda Function
+
+Step 1: Open AWS Lambda Service
+Search Lambda → Open dashboard
+
+Step 2: Create function
+Select "Author from scratch"
+
+Step 3: Configure
+Name: MyFirstLambda
+Runtime: Python 3.x
+
+Step 4: Role
+Select LabRole
+
+Step 5: Code
+
+def lambda_handler(event, context):
+    return "Hello AWS Lambda"
+
+
+Step 6: Deploy & Test
+
+
+
+Add S3 Trigger to an AWS Lambda Function
+Step-by-Step Procedure
+
+Step 1: Login to AWS
+Open https://aws.amazon.com/
+Click Sign In to Console
+Enter your AWS account credentials
+
+Step 2: Create an S3 Bucket
+Search S3
+Click Create bucket
+Bucket name: s3-lambda-demo123
+Select Region
+Click Create bucket
+
+Step 3: Create DynamoDB Table
+Search DynamoDB
+Click Create Table
+Table name: newtable
+Partition key: unique (String)
+Click Create Table
+
+Step 4: Create Lambda Function
+Search Lambda
+Click Create function
+Select Author from scratch
+
+Function name: S3ToDynamoDB
+Runtime: Python 3.x
+
+Permissions:
+Create new role with basic Lambda permissions
+
+Click Create Function
+
+Step 5: Add Required Permissions
+Go to Configuration → Permissions
+Click Execution role
+Attach:
+- AmazonS3FullAccess
+- AmazonDynamoDBFullAccess
+- CloudWatchLogsFullAccess
+
+Step 6: Add Lambda Code
+
+
+import boto3
+from uuid import uuid4
+
+def lambda_handler(event, context):
+
+    dynamodb = boto3.resource('dynamodb')
+
+    if 'Records' in event:
+
+        for record in event['Records']:
+
+            bucket_name = record['s3']['bucket']['name']
+            object_key = record['s3']['object']['key']
+            size = record['s3']['object'].get('size', -1)
+            event_name = record.get('eventName', 'Unknown')
+            event_time = record.get('eventTime', 'Unknown')
+
+            table = dynamodb.Table('newtable')
+
+            table.put_item(
+                Item={
+                    'unique': str(uuid4()),
+                    'Bucket': bucket_name,
+                    'Object': object_key,
+                    'Size': size,
+                    'Event': event_name,
+                    'EventTime': event_time
+                }
+            )
+
+
+Step 7: Configure S3 Trigger
+Step 8: Test
+Step 9: Verify DynamoDB
+Step 10: Monitor Logs
+ 
+SNS and SQS
+1) Simple Notification Service (SNS)
+A) Create SNS Topic and Send Message to Email
+
+We will:
+
+Create an SNS Topic
+Create an Email Subscription
+Confirm the subscription
+Publish a test message
+Step 1: Create SNS Topic
+Login to AWS Console
+In search bar → Type SNS
+Open Amazon SNS (Simple Notification Service)
+In left panel → Click Topics
+Click Create topic
+
+Configure:
+
+Type → Select Standard
+Name → MyEmailTopic
+Leave other settings default
+Click Create topic
+Step 2: Create Email Subscription
+Open your created topic
+Go to Subscriptions tab
+Click Create subscription
+
+Configure:
+
+Protocol → Select Email
+Endpoint → Enter your email address
+Click Create subscription
+Step 3: Confirm Subscription
+Go to your email inbox
+Click Confirm subscription
+Step 4: Publish Test Message
+Open SNS topic
+Click Publish message
+
+Add:
+
+Subject → Test Mail
+Message → Hello this is SNS test
+Click Publish
+B) S3 → SNS → Email
+
+Flow:
+S3 → SNS → Email
+
+Step 1: Create S3 Bucket
+Bucket name → my-upload-bucket-2026
+Region → Same as SNS
+Create bucket
+Step 2: Create SNS Topic
+Use existing OR create: S3UploadNotification
+Step 3: Allow S3 to Publish to SNS
+SNS Access Policy
+{
+  "Version": "2012-10-17",
+  "Id": "example-ID",
+  "Statement": [
+    {
+      "Sid": "Example SNS topic policy",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "s3.amazonaws.com"
+      },
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:us-east-1:793827607788:MyEmailTopic",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "793827607788"
+        },
+        "ArnLike": {
+          "aws:SourceArn": "arn:aws:s3:::my-upload-bucket-2026-1-1"
+        }
+      }
+    }
+  ]
+}
+Step 4: Configure S3 Event Notification
+Event type → All object create events
+Destination → SNS
+Step 5: Test
+
+Upload file → Email notification
+
+2) Simple Queue Service (SQS)
+Step 1: Create Queue
+Name → MyQueue
+Type → Standard
+Step 2: Send Message
+
+Hello this is SQS test message
+
+Step 3: Receive Message
+Poll for messages
+View message
+3) S3 → SNS → SQS → Lambda
+Architecture
+
+S3 → SNS → SQS → Lambda
+
+Step 1: Create S3 Bucket
+mys3eventbucket123
+Step 2: Create SNS Topic
+MyS3SNSTopic
+Step 3: Create SQS Queue
+MyS3Queue
+Step 4: Subscribe SQS to SNS
+Protocol → SQS
+Endpoint → MyS3Queue
+Step 5: Add Access Policy to SQS
+SQS Policy
+{
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "sns.amazonaws.com"
+      },
+      "Action": "sqs:SendMessage",
+      "Resource": "SQS ARN",
+      "Condition": {
+        "ArnEquals": {
+          "aws:SourceArn": "SNS ARN"
+        }
+      }
+    }
+  ]
+}
+Step 6: Add Access Policy to SNS
+SNS Policy
+{
+  "Version": "2012-10-17",
+  "Id": "example-ID",
+  "Statement": [
+    {
+      "Sid": "Example SNS topic policy",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "s3.amazonaws.com"
+      },
+      "Action": [
+        "SNS:Publish"
+      ],
+      "Resource": "SNS topic ARN",
+      "Condition": {
+        "ArnLike": {
+          "aws:SourceArn": "S3 bucket ARN"
+        },
+        "StringEquals": {
+          "aws:SourceAccount": "Account ID"
+        }
+      }
+    }
+  ]
+}
+Step 7: Configure S3 Event
+Event → All object create events
+Destination → SNS
+Step 8: Test Flow
+
+Upload → S3 → SNS → SQS
+
+Step 9: Verify in SQS
+Poll messages
+Step 10: Lambda Consumer
+Lambda Code
+def lambda_handler(event, context):
+
+    for record in event['Records']:
+        print("Message received from SQS:")
+        print(record['body'])
+
+    return {
+        'statusCode': 200,
+        'body': 'Message processed successfully'
+    }
+Final Flow
+S3 upload
+SNS notification
+SQS queue
+Lambda processing
+
+Elastic Load Balancer
+PART 1 — Create Two EC2 Web Servers
+
+These will serve simple web pages.
+
+Step 1 — Launch EC2 Instance 1
+Open AWS Console
+Go to EC2
+Click Launch Instance
+
+Fill the following:
+
+Name: webserver-1
+AMI: Amazon Linux 2
+Instance Type: t2.micro (free tier)
+
+Key Pair:
+
+Select existing key OR create new
+
+Network Settings → Security Group
+Create new security group
+
+Allow:
+
+SSH → Port 22 → My IP
+HTTP → Port 80 → 0.0.0.0/0
+
+Click Launch Instance
+
+Step 2 — Connect to Instance 1
+
+Go to:
+EC2 → Instances → webserver-1 → Connect
+
+Run:
+
+sudo yum update -y
+sudo yum install httpd -y
+sudo systemctl start httpd
+sudo systemctl enable httpd
+
+Create webpage:
+
+echo "This is Server 1" | sudo tee /var/www/html/index.html
+
+Test:
+
+Copy Public IP
+Open in browser:
+http://EC2-PUBLIC-IP
+
+Output:
+
+This is Server 1
+PART 2 — Create Second EC2 Server
+Step 3 — Launch Instance 2
+Name: webserver-2
+Use same security group
+Step 4 — Connect to Instance 2
+
+Run:
+
+sudo yum update -y
+sudo yum install httpd -y
+sudo systemctl start httpd
+sudo systemctl enable httpd
+
+Create webpage:
+
+echo "This is Server 2" | sudo tee /var/www/html/index.html
+
+Test → Open public IP
+
+Output:
+
+This is Server 2
+PART 3 — Create Security Group for Load Balancer
+
+Go to EC2 → Security Groups → Create
+
+Name: lb-sg
+
+Inbound Rules:
+
+HTTP → Port 80 → 0.0.0.0/0
+PART 4 — Create Application Load Balancer
+
+Go to EC2 → Load Balancers → Create
+
+Select: Application Load Balancer
+
+Basic Configuration
+Name: my-alb
+Scheme: Internet-facing
+IP Type: IPv4
+Listener: HTTP : 80
+Network Mapping
+Select Default VPC
+Choose 2 subnets (important)
+Example:
+us-east-1a
+us-east-1b
+Security Group
+Select lb-sg
+PART 5 — Create Target Group
+Name: web-servers-tg
+Target Type: Instance
+Protocol: HTTP
+Port: 80
+Health Check Path: /
+Register Targets
+Select webserver-1
+Select webserver-2
+Click Include as pending
+Create target group
+PART 6 — Attach Target Group
+Listener → Forward to web-servers-tg
+Create Load Balancer
+Wait 2–3 minutes
+PART 7 — Test Load Balancer
+Go to Load Balancer
+Copy DNS name
+Open in browser
+
+Refresh multiple times
+
+Output alternates:
+
+This is Server 1
+This is Server 2
+PART 8 — Create AMI
+Go to EC2 → Instances
+Select webserver-1
+Click Actions → Image → Create Image
+Name: my-webserver-ami
+
+Wait until available
+
+PART 9 — Create Launch Template
+Name: my-launch-template
+AMI: my-webserver-ami
+Instance Type: t2.micro
+Key Pair: Select
+Security Group: web server SG
+PART 10 — Create Auto Scaling Group
+Name: webserver-asg
+Launch Template: my-launch-template
+PART 11 — Configure Network
+Select Default VPC
+Choose all subnets
+
+Attach Load Balancer:
+
+Attach to existing → my-alb
+
+Health Check:
+
+ELB
+
+Grace Period:
+
+300 seconds
+PART 12 — Configure Scaling
+Desired Capacity = 2
+Minimum = 1
+Maximum = 4
+PART 13 — Verify
+
+Go to Auto Scaling → Instances
+You should see 2 running instances
+
+PART 14 — Test Auto Scaling
+Go to EC2 → Instances
+Select one instance
+Click Terminate
+
+Wait ~30 seconds
+
+Auto Scaling launches new instance automatically
+
+PART 15 — Final Test
+Open Load Balancer DNS
+Refresh repeatedly
+
+Traffic switches between servers
+
+
+Elastic Beanstalk
+
+    STEP 1 — Login to AWS Academy
+Go to:
+https://awsacademy.instructure.com/
+Open your course → Click Learner Lab
+STEP 2 — Open Elastic Beanstalk
+Go to All Services
+Navigate to Compute
+Select Elastic Beanstalk
+STEP 3 — Create Application
+Click Create Application
+
+Fill the details:
+
+Application Name:
+beanstalk-app
+
+STEP 4 — Select Platform
+
+Platform:
+Node.js
+
+STEP 5 — Upload Application Code
+
+Select:
+Upload your code
+
+Important ZIP Structure
+
+Your ZIP file must contain:
+
+package.json
+server.js
+
+Incorrect structure:
+
+beanstalk-app/package.json (wrong)
+Create ZIP File
+
+Go inside your project folder:
+
+cd beanstalk-app
+zip -r app.zip .
+
+Upload:
+
+app.zip
+STEP 6 — Configure Environment
+
+Environment Type:
+Web server environment
+
+Instance Type (Important)
+
+Select:
+t2.micro
+
+(Other types may fail due to lab limits)
+
+STEP 7 — Create Environment
+
+Click:
+Create
+
+Wait approximately 5–7 minutes
+
+During this process AWS will:
+
+Create EC2 instance
+Install Node.js
+Deploy your application
+STEP 8 — Access Your Application
+
+After deployment, you will get a URL like:
+
+http://beanstalk-app-env.eba-xxxxx.ap-south-1.elasticbeanstalk.com
+
+Open the URL in your browser
+
+Expected output:
+
+Hello from AWS Elastic Beanstalk!
+Amazon Lex
+Amazon Lex – Hotel Booking Bot
+STEP 1: Open Amazon Lex
+Login to AWS Console
+Search Amazon Lex
+Click Create bot
+STEP 2: Create the Bot
+Choose Create a blank bot
+Enter:
+Bot name → HotelBookingBot
+IAM role → Create new role
+Click Next
+Select:
+Language → English
+Voice → optional
+Click Done
+STEP 3: Create Intent
+Go to Intents
+Click Create intent
+Name → BookHotel
+STEP 4: Add Sample Utterances
+
+Add:
+
+I want to book a hotel
+Book a room
+Reserve hotel
+I need a room
+
+These help train the bot for natural language understanding.
+
+STEP 5: Add Slots (User Inputs)
+Slot 1: Age
+Name → age
+Type → AMAZON.Number
+Prompt → What is your age?
+Required → Yes
+
+Condition (Important):
+
+If {age} < 18
+Response → You are not eligible for hotel booking
+STEP 6: Add More Slots
+Slot 2: Location
+Name → location
+Type → AMAZON.City
+Prompt → Which city do you want?
+Required → Yes
+Slot 3: Check-in Date
+Name → checkin
+Type → AMAZON.Date
+Prompt → What is your check-in date?
+Required → Yes
+Retry prompt → Enter valid date (e.g., 2026-03-25)
+Slot 4: Nights
+Name → nights
+Type → AMAZON.Number
+Prompt → How many nights will you stay?
+Required → Yes
+STEP 7: Create Custom Slot Type (RoomType)
+Go to Slot Types
+Click Create slot type
+Name → RoomType
+Add values:
+Single
+Double
+Suite
+Save
+
+Add to intent:
+
+Name → roomtype
+Type → RoomType
+STEP 8: Add Response Cards (Buttons)
+Go to slot prompt → More options
+Add Card Group
+
+Add buttons:
+
+Single
+Double
+Suite
+STEP 9: Configure Responses
+
+Initial Response:
+Welcome to Hotel Booking! What is your name?
+
+Confirmation:
+Do you want to confirm booking in {location} for {nights} nights?
+
+STEP 10: Build and Test
+Click Build
+Open Test chatbot panel
+Sample Conversation
+
+User: Book a hotel
+Bot: What is your age?
+
+User: 25
+Bot: Which city?
+
+User: Hyderabad
+Bot: Check-in date?
+
+User: Tomorrow
+Bot: Nights?
+
+User: 2
+Bot: Select room type
+
+User: Double
+Bot: Confirm booking?
+
+User: Yes
+Bot: Booking confirmed
+IAM
+Part A: GUI Access (Management Console)
+Objective
+
+Create an IAM user with restricted permissions and verify access using the AWS web console.
+
+1. Administrative Setup (Root User)
+Step 1
+
+Log in to the AWS Management Console as the Root User
+
+Step 2
+
+Search for IAM under "Security, Identity, & Compliance"
+
+Step 3
+
+Go to Users → Click Create user
+
+Step 4: User Details
+Enter username (Example: S3_Specialist)
+Enable: "Provide user access to the AWS Management Console"
+Set a custom password
+Step 5: Set Permissions
+Select: Attach policies directly
+Choose: AmazonS3FullAccess
+Step 6: Review and Create
+Complete setup
+Download the .csv file
+
+Note:
+This file contains:
+
+Console Password
+Sign-in URL
+Step 7
+
+Copy your 12-digit Account ID
+(Sign-out after this)
+
+2. Verification (IAM User Login)
+Step 8
+
+Open the Sign-in URL (from .csv)
+OR go to AWS login → select IAM User
+
+Step 9
+
+Enter:
+
+Account ID
+Username
+Password
+Step 10: Logic Test
+Test 1 (Failure)
+Go to EC2
+Try viewing instances
+
+Result:
+Access Denied / API Error
+
+Test 2 (Success)
+Go to S3
+Create a bucket
+
+Result:
+Works successfully
+
+Part B: CLI Access (Programmatic Access)
+Objective
+
+Access AWS using CLI (Command Line Interface)
+
+1. Credential Generation
+Step 1
+
+Login as Admin/Root
+Go to IAM → Users → Select user
+
+Step 2
+
+Open Security credentials tab
+Go to Access keys → Click Create access key
+
+Step 3
+
+Select: Command Line Interface (CLI)
+Acknowledge warning → Click Next
+
+Step 4
+
+Download the .csv file
+
+Important:
+This contains:
+
+Access Key ID
+Secret Access Key
+
+If lost → must regenerate
+
+2. CLI Setup on System
+Step 5
+
+Install AWS CLI
+
+Step 6
+
+Open Command Prompt / Terminal
+
+Step 7
+
+Run:
+
+aws configure
+Step 8
+
+Enter details from .csv:
+
+Access Key ID
+Secret Access Key
+Default region: ap-south-1
+Default output: json
+3. Verification using CLI
+Step 9
+aws s3 ls
+
+Lists S3 buckets
+
+Step 10
+aws s3 mb s3://your-unique-bucket-name
+
+Creates bucket (Success)
+
+Step 11
+aws iam list-users
+
+Result:
+AccessDenied error
+IAM Roles
+    Objective
+
+Allow an EC2 instance to access AWS services (like S3) securely without storing access keys.
+
+Step 1 — Create IAM Role
+Open IAM Console
+Go to Roles → Create role
+Trusted entity: Select AWS Service
+Use case: Choose EC2
+Click Next
+Step 2 — Add Permissions
+Search for policy: AmazonS3FullAccess
+Select the policy
+Click Next
+Step 3 — Name the Role
+Role name: EC2-S3-Role
+Click Create role
+Step 4 — Attach Role to EC2 Instance
+Go to EC2 Dashboard
+Select your running instance
+Click: Actions → Security → Modify IAM role
+Select EC2-S3-Role
+Click Update
+Step 5 — Verify from EC2 Instance
+
+SSH into the instance and run:
+
+aws s3 ls
+aws ec2 describe-instances
+Expected Result
+aws s3 ls → Works (S3 access allowed)
+aws ec2 describe-instances → Unauthorized
